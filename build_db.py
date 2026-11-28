@@ -8,7 +8,7 @@ Connected to streamlit frontend, where search can be run from.
 
 import re
 import sqlite3
-from datetime import datetime
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -16,7 +16,7 @@ import pandas as pd
 # Build paths to ensure correct file pathing
 # for all OS and deployment methods
 BASE_DIR = Path(__file__).resolve().parent
-RAW_DATA_DIR = BASE_DIR / "raw_data"
+RAW_DATA_DIR = BASE_DIR / "data" / "raw"
 RULES_DIR = BASE_DIR / "data" / "raw"
 DB_PATH = BASE_DIR / "vetcasc.db"
 
@@ -84,7 +84,7 @@ def read_csv_file(path, encoding, columns):
 # e.g. 'amoksitsiliin + klavulaanhape' will become 'amoksitsiliin+klavulaanhape'
 # and 'klavulaanhape + amoksitsiliin' will also become 'amoksitsiliin+klavulaanhape'
 def make_substance_key(substance):
-    parts = [part.split() for part in substance.split("+")]
+    parts = [part.strip() for part in substance.split("+")]
     return "+".join(sorted(parts))
 
 # Splits species list on commas outside brackets only
@@ -104,7 +104,7 @@ def split_outside_parantheses(text):
         else:
             current += char
     parts.append(current.strip())
-    returns [part for part in parts if part] #drops empty strings
+    return [part for part in parts if part] #drops empty strings
 
 # To cleanly remove bracketed part and the space before it
 def base_species(label):
@@ -130,12 +130,12 @@ def keep_valid_authorisations(df, today):
 
 # Reads the input csv file, cleans it and returns a dataframe with the valid rows and adds the key
 def prepare_register(path, columns, today):
-    raw = read_csv_file(path, encoding="utf-8-sig", columns)
+    raw = read_csv_file(path, "utf-8-sig", columns)
     valid = keep_valid_authorisations(raw, today)
     return add_substance_key(valid), len(raw)                #Returns the two values as a tuple
 
 def prepare_extemp_register(path):
-    raw = read_csv_file(path, encoding="cp1257", EXTEMP_COLUMNS)
+    raw = read_csv_file(path, "cp1257", EXTEMP_COLUMNS)
     return add_substance_key(raw), len(raw)                  #Returns the two values as a tuple
 
 """
@@ -145,7 +145,7 @@ so the user on the front-end can query by species
 """
 def build_species_table(vet):
     species = vet[["card_id", "species_raw"]].assign(label=vet["species_raw"].map(split_outside_parantheses))
-    species = species.explode("label").dropna(subset["label"])
+    species = species.explode("label").dropna(subset=["label"])
     species = species.assign(species=species["label"].map(base_species))
     return species[["card_id", "label", "species"]].drop_duplicates()
 
@@ -296,7 +296,7 @@ def main():
     # Prepares the three sources of data before any tables are built
     vet, vet_read = prepare_register(VET_FILE, VET_COLUMNS, today)
     human, human_read = prepare_register(HUMAN_FILE, HUMAN_COLUMNS, today)
-    extemp, extemp_read = prepare_extemp(EXTEMP_FILE)
+    extemp, extemp_read = prepare_extemp_register(EXTEMP_FILE)
 
     #Builds all three tables
     species = build_species_table(vet)
@@ -338,5 +338,5 @@ def main():
     for name, df in tables.items():
         print(f" {name:15} {len(df):6} rows")
 
-if __name == "__main__":
+if __name__ == "__main__":
     main()
