@@ -1,8 +1,8 @@
 """
-The script reads and cleans raw .csv files (veterinary substances,
-human substances and extemp substances (pharmacy made), cleans the data,
-produces the neccessary tables and builds the database, which allows search
-by species or substance that is the right substance for the patient.
+The script reads raw .csv files (veterinary medicines, human medicines and
+extemp (pharmacy made) medicines), cleans the data, produces the necessary
+tables and builds the database, which allows search by species or substance.
+The app lists the authorised options; the vet decides what is right for the patient.
 Connected to streamlit frontend, where search can be run from.
 """
 
@@ -17,7 +17,7 @@ import pandas as pd
 # for all OS and deployment methods
 BASE_DIR = Path(__file__).resolve().parent
 RAW_DATA_DIR = BASE_DIR / "data" / "raw"
-RULES_DIR = BASE_DIR / "data" / "raw"
+RULES_DIR = BASE_DIR / "data" / "rules"
 DB_PATH = BASE_DIR / "vetcasc.db"
 
 
@@ -25,14 +25,12 @@ DB_PATH = BASE_DIR / "vetcasc.db"
 # Sources in README.md
 VET_FILE = RAW_DATA_DIR / "vet_ravimid.csv"
 HUMAN_FILE = RAW_DATA_DIR / "hum_ravimid.csv"
-EXTEMP_FILE = RAW_DATA_DIR / "ekstemp_ravimid.csv"               
+EXTEMP_FILE = RAW_DATA_DIR / "ekstemp_ravimid.csv"
 RESERVED_FILE = RULES_DIR / "reserved_substances.csv"
 AMEG_FILE = RULES_DIR / "ameg.csv"
 
-"""
-Matching Estonian column names to English column names for database creation.
-Names must be exact match, if column in raw data is renamed, then build fails.
-"""
+# Matching Estonian column names to English column names for database creation.
+# Names must be exact match, if column in raw data is renamed, then build fails.
 REGISTER_COLUMNS = {
     "Ravimikaart": "card_id",
     "Nimetus": "name",
@@ -49,9 +47,9 @@ REGISTER_COLUMNS = {
 # Merge to search by species in front-end and ATC for overview
 # So main() reads it clearly
 # EXTEMP column is separate it has different headers and columns
-VET_COLUMNS = REGISTER_COLUMNS | {"ATC kood": "atc", "Loomaliik": "species_raw"} 
-HUMAN_COLUMNS = REGISTER_COLUMNS                                                
-EXTEMP_COLUMNS = {                                                               
+VET_COLUMNS = REGISTER_COLUMNS | {"ATC kood": "atc", "Loomaliik": "species_raw"}
+HUMAN_COLUMNS = REGISTER_COLUMNS
+EXTEMP_COLUMNS = {
     "Pakendikood": "packaging_code",
     "Ravimi nimetus": "name",
     "Toimeained": "substance",
@@ -60,29 +58,29 @@ EXTEMP_COLUMNS = {
     "Pakend": "package",
 }
 
-# Create a dictionary of known spelling erros
+# Create a dictionary of known spelling errors
 # that we can add to if more come up in the future.
 # this should be regularly checked against the data.
 
 SPELLING_FIXES = {"predinisoloon": "prednisoloon"}
 
-#Reads csv file and returns a pd dataframe
+# Reads csv file and returns a pd dataframe
 def read_csv_file(path, encoding, columns):
-   df = pd.read_csv(
-      path,
-      sep=";",                                        #Ravimiamet uses ; as .csv separator
-      encoding=encoding,                              #encoding is different for the EXTEMP csv, needs cp1257
-      dtype=str,                                      #int (IDs) must be converted to string for str.strip() to work
-      keep_default_na=False,
-      usecols=list(columns),                          # Only read columns that are needed for the df
-      index_col=False,                                # Do not use any column as index
-   )
-   df = df.rename(columns=columns)                    # Assign english names to dictionary
-   return df.apply(lambda column:column.str.strip())
+    df = pd.read_csv(
+        path,
+        sep=";",                # Ravimiamet uses ; as .csv separator
+        encoding=encoding,      # encoding is different for the EXTEMP csv, needs cp1257
+        dtype=str,              # Read all as text, otherwise IDs become int and str.strip() fails
+        keep_default_na=False,
+        usecols=list(columns),  # Only read columns that are needed for the df
+        index_col=False,        # Do not use any column as index
+    )
+    df = df.rename(columns=columns)  # Rename columns to the English names from the dictionary
+    return df.apply(lambda column: column.str.strip())
 
 # Creates a standardized key for substances
-# e.g. 'amoksitsiliin + klavulaanhape' will become 'amoksitsiliin+klavulaanhape'
-# and 'klavulaanhape + amoksitsiliin' will also become 'amoksitsiliin+klavulaanhape'
+# e.g. 'amoksitsilliin + klavulaanhape' will become 'amoksitsilliin+klavulaanhape'
+# and 'klavulaanhape + amoksitsilliin' will also become 'amoksitsilliin+klavulaanhape'
 def make_substance_key(substance):
     parts = [part.strip() for part in substance.split("+")]
     return "+".join(sorted(parts))
@@ -104,27 +102,25 @@ def split_outside_parantheses(text):
         else:
             current += char
     parts.append(current.strip())
-    return [part for part in parts if part] #drops empty strings
+    return [part for part in parts if part]  # drops empty strings
 
 # To cleanly remove bracketed part and the space before it
 def base_species(label):
     return re.sub(r"\s*\(.*\)$", "", label).strip()
 
 
-"""
-Turn the raw table we created into a clean one, adding matching key,
-drop authorisations that are expired and fix known typos
-"""
+# Turn the raw table we created into a clean one, adding matching key,
+# drop authorisations that are expired and fix known typos
 
 def add_substance_key(df):
     substance = df["substance"].replace(SPELLING_FIXES)   # Fixes known typos in substance name
-    return df.assign(substance=substance, substance_key=substance.map(make_substance_key))  
+    return df.assign(substance=substance, substance_key=substance.map(make_substance_key))
 
-# Fixes date format, date read DD-MM-YYYY and written to df as YYYY-MM-DD
-# Drops expired authorisations, including NaT (unlear dates are turned into NaT)
+# Fixes date format, date read DD.MM.YYYY and written to df as YYYY-MM-DD
+# Drops expired authorisations, including NaT (unclear dates are turned into NaT)
 def keep_valid_authorisations(df, today):
     expiry = pd.to_datetime(df["expiry"], format="%d.%m.%Y", errors="coerce")
-    valid = expiry >= pd.Timestamp(today)                                     #Today's product is valid
+    valid = expiry >= pd.Timestamp(today)                                     # Today's product is valid
     df = df.assign(expiry=expiry.dt.strftime("%Y-%m-%d"))
     return df[valid]
 
@@ -132,17 +128,14 @@ def keep_valid_authorisations(df, today):
 def prepare_register(path, columns, today):
     raw = read_csv_file(path, "utf-8-sig", columns)
     valid = keep_valid_authorisations(raw, today)
-    return add_substance_key(valid), len(raw)                #Returns the two values as a tuple
+    return add_substance_key(valid), len(raw)                # Returns the two values as a tuple
 
 def prepare_extemp_register(path):
     raw = read_csv_file(path, "cp1257", EXTEMP_COLUMNS)
-    return add_substance_key(raw), len(raw)                  #Returns the two values as a tuple
+    return add_substance_key(raw), len(raw)                  # Returns the two values as a tuple
 
-"""
-Creates two tables that are not in the raw data but needed for search function,
-so the user on the front-end can query by species
-
-"""
+# Creates two tables that are not in the raw data but needed for search function,
+# so the user on the front-end can query by species
 def build_species_table(vet):
     species = vet[["card_id", "species_raw"]].assign(label=vet["species_raw"].map(split_outside_parantheses))
     species = species.explode("label").dropna(subset=["label"])
@@ -169,21 +162,21 @@ def load_rule_table(path):
     rules = pd.read_csv(path, dtype=str, keep_default_na=False)
     return rules.assign(substance_key=rules["substance"].map(make_substance_key))
 
-# Does not cover expired drugs: doripeneem, peramiviir, ribaviriin, rimantadiin and telavantsiin
+# Lists extemp substances found in neither the vet nor the human register (likely typos)
+# Expected today: flekainiid and väävel
 def report_unmatched(extemp, vet, human):
-    known = set(vet["substance_key"]) | set(human["substance_key"])              # Join vet and human lists
-    unmatched = sorted(set(extemp["substance_key"]) - known)                     # Drugs in extemp only, not in vet or human
+    # Join vet and human keys into one set
+    known = set(vet["substance_key"]) | set(human["substance_key"])
+    # Drugs in extemp only, not in vet or human
+    unmatched = sorted(set(extemp["substance_key"]) - known)
     for key in unmatched:
         print(f"  extemporaneous substance not in vet or human register: {key}")
     return unmatched
-""" 
-Define the schema for the SQLite database in SQL code, including tables for
-veterinary products, human products, extemporaneous products, substances,
-rules, and build information. The schema also includes indexes to 
-optimize queries on specific columns.
-"""
 
-
+# Define the schema for the SQLite database in SQL code, including tables for
+# veterinary products, human products, extemporaneous products, substances,
+# rules, and build information. The schema also includes indexes to
+# optimize queries on specific columns.
 SCHEMA = """
 CREATE TABLE vet_product (
     card_id       TEXT PRIMARY KEY,
@@ -200,13 +193,13 @@ CREATE TABLE vet_product (
     atc           TEXT,
     species_raw   TEXT
 );
- 
+
 CREATE TABLE vet_species (
     card_id TEXT NOT NULL REFERENCES vet_product (card_id),
     label   TEXT NOT NULL,
     species TEXT NOT NULL
 );
- 
+
 CREATE TABLE human_product (
     card_id       TEXT PRIMARY KEY,
     name          TEXT NOT NULL,
@@ -220,7 +213,7 @@ CREATE TABLE human_product (
     ma_number     TEXT,
     expiry        TEXT
 );
- 
+
 CREATE TABLE extemp_product (
     packaging_code TEXT PRIMARY KEY,
     name           TEXT NOT NULL,
@@ -230,7 +223,7 @@ CREATE TABLE extemp_product (
     route          TEXT,
     package        TEXT
 );
- 
+
 CREATE TABLE substance (
     substance_key TEXT PRIMARY KEY,
     display_name  TEXT NOT NULL,
@@ -238,7 +231,7 @@ CREATE TABLE substance (
     in_human      INTEGER NOT NULL,
     in_extemp     INTEGER NOT NULL
 );
- 
+
 CREATE TABLE rule_reserved (
     substance_key TEXT PRIMARY KEY,
     substance     TEXT NOT NULL,
@@ -246,7 +239,7 @@ CREATE TABLE rule_reserved (
     regulation    TEXT NOT NULL,
     source        TEXT NOT NULL
 );
- 
+
 CREATE TABLE rule_ameg (
     substance_key TEXT PRIMARY KEY,
     substance     TEXT NOT NULL,
@@ -254,21 +247,21 @@ CREATE TABLE rule_ameg (
     class         TEXT NOT NULL,
     source        TEXT NOT NULL
 );
- 
+
 CREATE TABLE build_info (
     source    TEXT PRIMARY KEY,
     rows_read INTEGER NOT NULL,
     rows_kept INTEGER NOT NULL,
     built_on  TEXT NOT NULL
 );
- 
+
 CREATE INDEX ix_vet_product_key ON vet_product (substance_key);
 CREATE INDEX ix_human_product_key ON human_product (substance_key);
 CREATE INDEX ix_extemp_product_key ON extemp_product (substance_key);
 CREATE INDEX ix_vet_species_species ON vet_species (species);
 CREATE INDEX ix_vet_species_card ON vet_species (card_id);
 """
-# If df.to_sql crashes than last successful database persists
+# If df.to_sql crashes then last successful database persists
 # Only overwritten by new db, if all tables are filled
 def write_database(db_path, tables):
     tmp_path = db_path.with_suffix(".tmp")
@@ -276,21 +269,22 @@ def write_database(db_path, tables):
         tmp_path.unlink()                          # Remove the temporary file if it exists
     conn = sqlite3.connect(tmp_path)
     try:
-        conn.execute("PRAGMA foreign_keys = ON;")  # Toggle REFERENCES check for each connection
+        conn.execute("PRAGMA foreign_keys = ON;")  # Switch on REFERENCES check, needed for each connection
         conn.executescript(SCHEMA)                 # Create the database schema
         for name, df in tables.items():
-            df.to_sql(name, conn, if_exists="append", index=False) 
+            df.to_sql(name, conn, if_exists="append", index=False)
     finally:
         conn.close()
-    tmp_path.replace(db_path)                      # Rename the temporary file to the final database path; only if all before succeeds
+    # Rename the temporary file to the final database path; only if all before succeeds
+    tmp_path.replace(db_path)
 
-"""
-Runs the functions for reading in the raw data, cleaning the raw data,
-build the species and substance tables, load the rules. Runs the check on
-the pharmacy names, records the build and writes the database. Prints
-the summary of the run.
-"""
 def main():
+    """
+    Runs the functions for reading in the raw data, cleaning the raw data,
+    build the species and substance tables, load the rules. Runs the check on
+    the pharmacy names, records the build and writes the database. Prints
+    the summary of the run.
+    """
     today = date.today()
 
     # Prepares the three sources of data before any tables are built
@@ -298,7 +292,7 @@ def main():
     human, human_read = prepare_register(HUMAN_FILE, HUMAN_COLUMNS, today)
     extemp, extemp_read = prepare_extemp_register(EXTEMP_FILE)
 
-    #Builds all three tables
+    # Builds the species and substance tables and loads the reserved-substance rules
     species = build_species_table(vet)
     substances = build_substance_table(vet, human, extemp)
     reserved = load_rule_table(RESERVED_FILE)
@@ -314,9 +308,9 @@ def main():
             {"source": HUMAN_FILE.name, "rows_read" : human_read, "rows_kept" : len(human)},
             {"source": EXTEMP_FILE.name, "rows_read": extemp_read, "rows_kept": len(extemp)},
             {"source": RESERVED_FILE.name, "rows_read": len(reserved), "rows_kept": len(reserved)},
-           #{"source": AMEG_FILE.name, "rows_read": len(ameg), "rows_kept": len(ameg)},
+            # {"source": AMEG_FILE.name, "rows_read": len(ameg), "rows_kept": len(ameg)},
         ]
-    ).assign(built_on=today.isoformat()) # Same date for all rows
+    ).assign(built_on=today.isoformat())  # Same date for all rows
 
 
     # Keys must match the table names in SCHEMA, values are the tables that need to be written
