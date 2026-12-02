@@ -1,0 +1,16 @@
+# Keep the image small and build vetcasc.db fresh inside it
+.git
+.gitignore
+.venv/
+venv/
+__pycache__/
+*.pyc
+vetcasc.db
+vetcasc.tmp
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.streamlit/secrets.toml
+Dockerfile
+.dockerignore
