@@ -1,0 +1,56 @@
+AI_log.txt - Enriko R Raidjõe
+AI tool: Claude Opus 5.5 xhigh (Anthropic), used in a claude.ai chat
+
+Earlier in the project
+- Checked vet register CSV: columns, completeness, species coverage
+- Checked human register CSV: substance names match vet register
+- Looked up EU cascade rules (Reg. 2019/6 art. 112) and reserved antibiotics (Reg. 2022/1255, 2024/1973)
+- Checked extemporaneous CSV: English export unusable, Estonian export matches; found register typo "predinisoloon"
+
+build_db.py
+- Created project folder vetcasc/ with data/raw and data/rules
+- Checked that Ravimikaart (vet, human) and Pakendikood (extemporaneous) are unique per row
+- Read the annex of Reg. (EU) 2022/1255 (18 antibiotic classes, 18 antivirals, 1 antiprotozoal)
+- Matched each reserved class to substance names in the registers (30 human, 1 extemporaneous: oseltamiviir)
+- Excluded false hit ampitsilliin+sulbaktaam (penicillin + inhibitor, not reserved)
+- Wrote data/rules/reserved_substances.csv (31 entries, with class and source)
+- Checked values sit in the right columns (spot check vet card 38369, two human rows)
+- Checked combination order fix merges febanteel+püranteel+prasikvanteel spellings into one key
+- Checked spelling fix: PREDNISOLOON 1,5MG/ML now prednisoloon
+- Checked species labels with commas inside brackets stay whole
+- Ran sample cascade queries: rabbit + amoxicillin-clavulanate, cat + gabapentin, dog + oseltamivir (reserved flag), dog + phenobarbital
+- Wrote sqlite schema
+- NULL reject bad rows; REFERENCES not enforced by default; index used for substance_key lookups
+- Found an error: build was not all-or-nothing (to_sql commits per table); a failed build left a half-filled database
+- Fixed write_database: build into vetcasc.tmp, swap in with Path.replace only after success; switched on PRAGMA foreign_keys
+- Tested fix: failing build keeps old database; orphan species row rejected; real build passes foreign key check
+- Rebuilt vetcasc.db (vet 1594, species rows 2888)
+- Checked minimum Python: pandas 3.1.1, Streamlit 1.67.0, Matplotlib 3.11.2 all need 3.11+
+- Tested: "python>=3.11" in requirements.txt makes pip fail; a "#" comment line is ignored by pip
+- Wrote requirements.txt (pandas, matplotlib, streamlit pinned; Python 3.11+ noted in a comment line)
+- Wrote .gitignore (virtual env, Python caches, vetcasc.tmp, editor and OS files, Streamlit secrets)
+- Tested: pip accepts requirements.txt; git leaves out .venv, __pycache__ and vetcasc.tmp
+- Checked the Estonian register search page exists and offers "Ekstemporaalsed ravimid"
+- Drafted README.md
+- Checked the README's expected-output block against a real build run
+- Noted from user: register's extemporaneous download is named ravimid.csv; user is correcting README themselves
+- Reviewed user's requested fixes to their build_db.py: line 20 RULES_DIR -> data/rules
+- Style: 4-space indentation in read_csv_file, "# " comment spacing, end-of-line comments of long lines moved above, trailing spaces and final newline
+- Fixed inaccurate comments (module docstring claim, rename, date format, report_unmatched, foreign keys, main block) and comment typos
+- Checked: ruff passes; build runs; database identical; module and main docstrings detected
+- Restored user's Windows (CRLF) line endings so the diff shows only real changes
+- Answered: origin of data/rules/reserved_substances.csv (hand-made from Reg. 2022/1255 annex, matched to register names)
+- Re-read the annex of Reg. 2022/1255 and checked all 31 entries against it
+- Checked each entry in the registers: product names, ATC codes, valid/expired; none in the vet register
+- Reverse check (ATC groups + broad name search) found a missing entry: fidaksomitsiin (annex Part 1 (n)); own earlier search used a wrong Estonian spelling
+- Confirmed exclusions: ampitsilliin+sulbaktaam (penicillin + inhibitor), linvoseltamab (antibody, false name match)
+- Checked WHO ATC group names (J01AA, J01CR, J01DD, J01DE, J01DF, J01DH, J01DI, J01XA, J01XX, J05AC, J05AH, J05AP, J05AX, N04BB, A07AA) on atcddd.fhi.no
+- Added fidaksomitsiin to data/rules/reserved_substances.csv (32 entries); rebuilt vetcasc.db; fidaxomicin now flagged
+- Re-fetched the 2022/1255 annex (EUR-Lex HTML): Part 1 (a)-(r), Part 2 (a)-(r), Part 3 (a) confirmed
+- Recomputed per-entry register data with build_db.py helpers: ATC codes, valid/expired counts, product names, extemporaneous, vet
+- Confirmed 16 annex entries have no product (valid or expired) in any of the three files, by name and ATC code
+- Created verification Sheet (Sheets artifact): Reserved list (32 rows, group check dropdown, summary counts), Not in the list, Sources
+- Checked the Sheet's formulas: 32 entries, 27 with a valid human product, 0 in the vet register
+- Updated Project doc tech-stack.md: reserved list 32 entries incl. fidaksomitsiin, rule_reserved 32 rows, build_info 4 rows, AMEG commented out, Python 3.11+
+- Helped move hum ATC code to build_db.py from app.py
+- Wrote Dockerfile and dockerignore

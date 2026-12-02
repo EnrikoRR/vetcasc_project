@@ -144,4 +144,4 @@ Streamlit opens the app in the browser. Choose a species and an active substance
 
 ## Use of AI tools
 
-AI tools were used during the project; `ai_log.txt` lists what they were used for.
+AI tools were used during the project; `AI_log_Enriko.txt` lists what they were used for.
