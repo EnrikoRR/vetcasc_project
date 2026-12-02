@@ -47,7 +47,7 @@ vetcasc/
     │   └── ekstemp_ravimid.csv
     └── rules/                  rule tables maintained by the authors
         ├── reserved_substances.csv
-        └── ameg.csv
+        └── ameg.csv            Coming soon
 ```
 
 ## Getting the data
