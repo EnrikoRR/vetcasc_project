@@ -118,7 +118,6 @@ Run the script again after downloading new files. If the build fails, the previo
 
 ## Running the app
 
-> To be completed by Tiina Soots when `app.py` is ready.
 
 ```
 streamlit run app.py
@@ -127,9 +126,10 @@ streamlit run app.py
 Streamlit opens the app in the browser. Choose a species and an active substance in the sidebar; the four cascade steps appear with a product table each, and reserved substances are flagged.
 
 ## Running with Docker
-
-> To be added.
-
+```
+  docker build -t vetcasc .
+  docker run --rm -p 8501:8501 vetcasc
+```
 ## Maintaining the rule tables
 
 - `data/rules/reserved_substances.csv` lists substances reserved for human use under Regulation (EU) 2022/1255, written as the registers spell them. Check it against the regulation's annex after each new download: a newly authorised reserved medicine is not flagged until it is added.
