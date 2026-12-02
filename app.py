@@ -12,7 +12,6 @@ import charts
 
 kaust = Path(__file__).parent
 andmebaasi_fail = kaust / "vetcasc.db"
-humaanravimite_fail = kaust / "data" / "raw" / "hum_ravimid.csv"
 
 veergude_nimed = {
     "name": "Nimetus",
@@ -69,20 +68,6 @@ def leia_vet_atc():
     atc_tabel.sort()
     return atc_tabel
 
-# Humaanravimite ATC koode andmebaasis ei ole, need tulevad CSV failist
-@st.cache_data
-def leia_humaan_atc():
-    humaan_koodid = {} # võti on ravimikaart, väärtus on ATC kood
-    if humaanravimite_fail.exists():
-        tabel = pd.read_csv(humaanravimite_fail, sep=";", encoding="utf-8-sig", dtype=str,
-                            keep_default_na=False, index_col=False,
-                            usecols=["Ravimikaart", "ATC kood"])
-        for i in range(len(tabel)):
-            ravimikaart = tabel["Ravimikaart"][i].strip()
-            if ravimikaart not in humaan_koodid:
-                humaan_koodid[ravimikaart] = tabel["ATC kood"][i].strip()
-    return humaan_koodid
-
 @st.cache_data
 def leia_reserveeritud(toimeaine_võti):
     return päring("SELECT class, regulation FROM rule_reserved WHERE substance_key = ?",
@@ -110,16 +95,10 @@ def vet_teistele_liikidele(toimeaine_võti, liik):
 
 # Kaskaadi 3. samm
 def humaanravimid(toimeaine_võti):
-    tabel = päring("""
-        SELECT card_id, name, strength, form, route, rx, ma_holder
+    return päring("""
+        SELECT name, atc, strength, form, route, rx, ma_holder
         FROM human_product WHERE substance_key = ? ORDER BY name
         """, (toimeaine_võti,))
-    humaan_koodid = leia_humaan_atc()
-    atc_koodid = []
-    for ravimikaart in tabel["card_id"]:
-        atc_koodid.append(humaan_koodid.get(ravimikaart, ""))
-    tabel["atc"] = atc_koodid
-    return tabel[["name", "atc", "strength", "form", "route", "rx", "ma_holder"]]
 
 # Kaskaadi 4. samm
 def ekstemporaalsed(toimeaine_võti):

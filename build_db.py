@@ -48,7 +48,7 @@ REGISTER_COLUMNS = {
 # So main() reads it clearly
 # EXTEMP column is separate it has different headers and columns
 VET_COLUMNS = REGISTER_COLUMNS | {"ATC kood": "atc", "Loomaliik": "species_raw"}
-HUMAN_COLUMNS = REGISTER_COLUMNS
+HUMAN_COLUMNS = REGISTER_COLUMNS | {"ATC kood": "atc"}
 EXTEMP_COLUMNS = {
     "Pakendikood": "packaging_code",
     "Ravimi nimetus": "name",
@@ -211,7 +211,8 @@ CREATE TABLE human_product (
     rx            TEXT,
     ma_holder     TEXT,
     ma_number     TEXT,
-    expiry        TEXT
+    expiry        TEXT,
+    atc           TEXT
 );
 
 CREATE TABLE extemp_product (
